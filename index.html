@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1aa37a">
+<title>WalkPad</title>
+<style>
+  :root {
+    --bg: #f2f3f5; --card: #ffffff; --text: #16181c; --muted: #6b7078; --line: #e3e5e8;
+    --accent: #1aa37a; --green: #22a35a; --orange: #f08c00; --red: #e03131; --blue: #1c7ed6;
+    --purple: #7048e8; --teal: #0c8599;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e0f11; --card: #1b1d21; --text: #f1f3f5; --muted: #9aa0a8; --line: #2b2e33; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 90px); }
+  h1 { font-size: 30px; margin: 8px 0 14px; letter-spacing: -0.5px; }
+  .view { display: none; } .view.active { display: block; }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+
+  .badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    font-size: 14px; font-weight: 600; margin-bottom: 14px; background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .badge.busy .dot { animation: pulse 1s infinite ease-in-out; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  .time { text-align: center; padding: 22px 0; }
+  .time .label { color: var(--muted); font-weight: 600; font-size: 14px; }
+  .time .value { font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .tile { background: var(--card); border-radius: 16px; padding: 14px; }
+  .tile .t { font-size: 12px; font-weight: 600; color: var(--c); }
+  .tile .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .u { font-size: 14px; color: var(--muted); margin-left: 3px; font-weight: 400; }
+
+  .speed { display: flex; align-items: center; justify-content: space-between; }
+  .speed .mid { text-align: center; }
+  .speed .mid .l { font-size: 12px; color: var(--muted); }
+  .speed .mid .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .round { width: 54px; height: 54px; border-radius: 50%; border: 0; font-size: 28px; font-weight: 700;
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+
+  .buttons { display: flex; gap: 12px; }
+  .big { flex: 1; height: 66px; border: 0; border-radius: 20px; color: #fff; font-size: 22px; font-weight: 700; }
+  .big:active, .round:active { transform: scale(.97); }
+  button:disabled { opacity: .4; }
+  .start { background: var(--green); } .pause { background: var(--orange); } .stop { background: var(--red); }
+  .connect { background: var(--blue); }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 4px; }
+
+  .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .summary .l { font-size: 12px; color: var(--muted); }
+  .summary .v { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .dayhead { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px;
+    text-transform: uppercase; margin: 18px 6px 6px; font-weight: 600; }
+  .row { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  .row:last-child { border-bottom: 0; }
+  .row .main { flex: 1; }
+  .row .top { display: flex; justify-content: space-between; font-weight: 650; }
+  .row .sub { color: var(--muted); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; margin-top: 3px; }
+  .del { border: 0; background: none; color: var(--red); font-size: 20px; padding: 4px 6px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+
+  .setting { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .setting:last-child { border-bottom: 0; }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper button { width: 38px; height: 34px; border-radius: 9px; border: 0; background: var(--bg); color: var(--text); font-size: 20px; }
+  .stepper span { min-width: 78px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .linkbtn { border: 0; background: none; color: var(--blue); font-size: 16px; padding: 10px 0; text-align: left; width: 100%; }
+  .linkbtn.danger { color: var(--red); }
+
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: color-mix(in srgb, var(--card) 92%, transparent);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; border: 0; background: none; color: var(--muted); padding: 9px 0 7px; font-size: 11px; font-weight: 600; }
+  nav button svg { display: block; margin: 0 auto 2px; width: 24px; height: 24px; }
+  nav button.active { color: var(--accent); }
+  .err { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin-bottom: 12px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <!-- TRAINING -->
+  <section id="v-training" class="view active">
+    <h1>WalkPad</h1>
+    <div id="nobt" class="err"></div>
+    <div id="badge" class="badge" style="--c: var(--blue)"><span class="dot"></span><span id="badgeText">Nicht verbunden</span></div>
+
+    <div class="card time">
+      <div class="label" id="beltLabel">Bereit</div>
+      <div class="value" id="elapsed">00:00</div>
+    </div>
+
+    <div class="grid">
+      <div class="tile" style="--c: var(--blue)"><div class="t">Strecke</div><div class="v"><span id="dist">0,00</span><span class="u">km</span></div></div>
+      <div class="tile" style="--c: var(--purple)"><div class="t">Schritte (geschätzt)</div><div class="v"><span id="steps">0</span></div></div>
+      <div class="tile" style="--c: var(--teal)"><div class="t">Geschwindigkeit</div><div class="v"><span id="speed">0,0</span><span class="u">km/h</span></div></div>
+      <div class="tile" style="--c: var(--orange)"><div class="t">Energie</div><div class="v"><span id="kcal">0</span><span class="u">kcal</span></div></div>
+    </div>
+
+    <div class="card speed">
+      <button class="round" id="minus" aria-label="Langsamer">−</button>
+      <div class="mid"><div class="l" id="speedLabel">Startgeschwindigkeit</div><div class="v"><span id="speedValue">3,0</span> km/h</div></div>
+      <button class="round" id="plus" aria-label="Schneller">+</button>
+    </div>
+
+    <div class="buttons" id="controls"></div>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  <!-- HISTORIE -->
+  <section id="v-history" class="view">
+    <h1>Historie</h1>
+    <div id="historyContent"></div>
+  </section>
+
+  <!-- EINSTELLUNGEN -->
+  <section id="v-settings" class="view">
+    <h1>Einstellungen</h1>
+    <div class="card">
+      <div class="setting"><span>Startgeschwindigkeit</span>
+        <div class="stepper"><button data-step="speed" data-d="-1">−</button><span id="setSpeed"></span><button data-step="speed" data-d="1">+</button></div></div>
+      <div class="setting"><span>Schrittlänge</span>
+        <div class="stepper"><button data-step="stride" data-d="-1">−</button><span id="setStride"></span><button data-step="stride" data-d="1">+</button></div></div>
+    </div>
+    <p class="hint">Das Walkingpad meldet keine Schritte. Sie werden aus Strecke und Schrittlänge berechnet. Tipp: 20 Schritte gehen, die Strecke messen und durch 20 teilen.</p>
+
+    <div class="card">
+      <div class="setting"><span>Gerät</span><span id="devName">–</span></div>
+      <div class="setting"><span>Geschwindigkeitsbereich</span><span id="devRange">1,0 – 6,0 km/h</span></div>
+      <button class="linkbtn" id="reconnect">Anderes Walkingpad wählen / neu verbinden</button>
+    </div>
+
+    <div class="card">
+      <button class="linkbtn" id="exportCsv">Historie als CSV exportieren</button>
+      <button class="linkbtn" id="exportJson">Sicherung speichern (JSON)</button>
+      <button class="linkbtn" id="importJson">Sicherung laden (JSON)</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="hint">Die Historie wird nur in diesem Browser gespeichert. Mach ab und zu eine Sicherung.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-view="training" class="active">
+    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="13" cy="4" r="2"/><path d="M13.5 7.5 10 9.2V13h2v-2.6l1.2-.6-1.7 8.2H9l-.4 2h4.5l1-4.6 2 2V22h2v-5.4l-2.2-2.2.7-3.2c.9 1.3 2.4 2.3 4.4 2.3v-2c-1.6 0-2.7-.8-3.3-1.9l-1-1.6c-.5-.8-1.5-1.1-2.2-.9z"/></svg>Training</button>
+  <button data-view="history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor"/><circle cx="3.5" cy="12" r="1" fill="currentColor"/><circle cx="3.5" cy="18" r="1" fill="currentColor"/></svg>Historie</button>
+  <button data-view="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
+</nav>
+
+<script>
+"use strict";
+/* ===== FTMS-Protokoll (am WalkMate-568 getestet) ===== */
+const FTMS = { service: 0x1826, data: 0x2acd, cp: 0x2ad9, status: 0x2ada, range: 0x2ad4 };
+const CMD = {
+  control: [0x00], start: [0x07], stop: [0x08, 0x01], pause: [0x08, 0x02],
+  speed: kmh => { const v = Math.round(kmh * 100); return [0x02, v & 0xff, v >> 8]; },
+};
+
+function parseTreadmillData(dv) {
+  const flags = dv.getUint16(0, true); let i = 2; const out = {};
+  const has = b => (flags & (1 << b)) !== 0, ok = n => i + n <= dv.byteLength;
+  if (!has(0) && ok(2)) { out.speed = dv.getUint16(i, true) / 100; } if (!has(0)) i += 2;
+  if (has(1)) i += 2;
+  if (has(2)) { if (ok(3)) out.distance = dv.getUint16(i, true) | (dv.getUint8(i + 2) << 16); i += 3; }
+  if (has(3)) i += 4;
+  if (has(4)) i += 4;
+  if (has(5)) i += 1;
+  if (has(6)) i += 1;
+  if (has(7)) { if (ok(2)) { const e = dv.getUint16(i, true); if (e !== 0xffff) out.kcal = e; } i += 5; }
+  if (has(8)) { if (ok(1) && dv.getUint8(i) > 0) out.hr = dv.getUint8(i); i += 1; }
+  if (has(9)) i += 1;
+  if (has(10) && ok(2)) out.elapsed = dv.getUint16(i, true);
+  return out;
+}
+
+/* ===== Einstellungen & Speicher ===== */
+const store = {
+  get speed() { return +(localStorage.getItem("wp.speed") || 3.0); },
+  set speed(v) { localStorage.setItem("wp.speed", v); },
+  get stride() { return +(localStorage.getItem("wp.stride") || 65); },
+  set stride(v) { localStorage.setItem("wp.stride", v); },
+  get sessions() { try { return JSON.parse(localStorage.getItem("wp.sessions") || "[]"); } catch { return []; } },
+  set sessions(v) { localStorage.setItem("wp.sessions", JSON.stringify(v)); },
+};
+
+/* ===== Zustand ===== */
+const S = {
+  conn: "none", belt: "idle", name: null,
+  speed: 0, range: [1.0, 6.0], inc: 0.1,
+  sessionActive: false, start: null, elapsed: 0, distance: 0, kcal: 0,
+  awaitingIdle: false, pendingSpeed: null, pendingAt: 0, pendingTries: 0,
+};
+let device = null, cpChar = null, queue = [], inFlight = null, inFlightTimer = null, retries = 0, reconnectTimer = null;
+
+/* ===== Formatierung ===== */
+const nf1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf0 = new Intl.NumberFormat("de-DE");
+const fmtTime = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = n => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`; };
+const km = m => nf2.format(m / 1000);
+const stepsFor = m => Math.round(m * 100 / store.stride);
+const clamp = v => Math.min(S.range[1], Math.max(S.range[0], Math.round(v / S.inc) * S.inc));
+const $ = id => document.getElementById(id);
+
+/* ===== Befehlswarteschlange ===== */
+function send(cmd) { queue.push(cmd); pump(); }
+async function pump() {
+  if (inFlight || !cpChar || !queue.length) return;
+  const cmd = queue.shift(); inFlight = cmd;
+  inFlightTimer = setTimeout(cmdDone, 3000);
+  try {
+    const buf = new Uint8Array(cmd);
+    await (cpChar.writeValueWithResponse ? cpChar.writeValueWithResponse(buf) : cpChar.writeValue(buf));
+  } catch (e) { console.warn("write", e); cmdDone(); }
+}
+function cmdDone() { clearTimeout(inFlightTimer); inFlight = null; pump(); }
+
+function onControlPoint(b) {
+  if (b.length < 3 || b[0] !== 0x80 || !inFlight || b[1] !== inFlight[0]) return;
+  const cmd = inFlight, res = b[2];
+  if (res === 0x01) {
+    retries = 0;
+    if (cmd[0] === 0x07) { S.belt = "running"; beginSession(); }
+    else if (cmd[0] === 0x08 && cmd[1] === 0x02) S.belt = "paused";
+    else if (cmd[0] === 0x08) finishSession();
+  } else if (res === 0x05 && cmd[0] !== 0x00 && retries < 2) {
+    retries++; queue.unshift(CMD.control, cmd);
+  }
+  cmdDone(); render();
+}
+
+/* ===== Einheit ===== */
+function beginSession() {
+  if (S.sessionActive) return;
+  Object.assign(S, { sessionActive: true, awaitingIdle: false, start: new Date().toISOString(), elapsed: 0, distance: 0, kcal: 0 });
+}
+function finishSession() {
+  S.belt = "idle"; S.pendingSpeed = null;
+  if (!S.sessionActive) return;
+  S.sessionActive = false; S.awaitingIdle = true;
+  if (S.elapsed > 0 || S.distance > 0) {
+    const list = store.sessions;
+    list.push({ date: S.start, duration: S.elapsed, distance: S.distance, steps: stepsFor(S.distance), kcal: S.kcal });
+    store.sessions = list;
+    renderHistory();
+  }
+}
+
+function onStatus(b) {
+  if (!b.length) return;
+  if (b[0] === 0x04) { S.belt = "running"; beginSession(); }
+  else if (b[0] === 0x02 && b[1] === 0x02) { S.belt = "paused"; S.pendingSpeed = null; }
+  else if ([0x01, 0x02, 0x03].includes(b[0])) finishSession();
+  render();
+}
+
+function onData(d) {
+  if (d.speed !== undefined) S.speed = d.speed;
+  if (S.speed === 0) S.awaitingIdle = false;
+  const e = d.elapsed || 0, m = d.distance || 0;
+  if (S.sessionActive) {
+    if (e === 0 && m === 0 && (S.elapsed > 0 || S.distance > 0)) { finishSession(); render(); return; }
+    S.elapsed = e; S.distance = m; if (d.kcal !== undefined) S.kcal = d.kcal;
+  } else if (S.speed > 0 && !S.awaitingIdle) {
+    beginSession(); S.belt = "running"; S.elapsed = e; S.distance = m; S.kcal = d.kcal || 0;
+  }
+  if (S.pendingSpeed !== null && S.belt === "running" && S.speed > 0) {
+    if (Math.abs(S.speed - S.pendingSpeed) < 0.05) S.pendingSpeed = null;
+    else if (Date.now() - S.pendingAt > 2500 && S.pendingTries < 5) {
+      S.pendingTries++; S.pendingAt = Date.now(); send(CMD.speed(S.pendingSpeed));
+    }
+  }
+  render();
+}
+
+/* ===== Steuerung ===== */
+function setSpeed(v) { const s = clamp(v); Object.assign(S, { pendingSpeed: s, pendingAt: Date.now(), pendingTries: 0 }); send(CMD.speed(s)); }
+function start() {
+  if (S.belt === "paused") return send(CMD.start);
+  beginSession(); send(CMD.start); setSpeed(store.speed); render();
+}
+function pause() { S.pendingSpeed = null; send(CMD.pause); }
+function stop() { send(CMD.stop); }
+
+/* ===== Bluetooth-Verbindung ===== */
+async function chooseDevice() {
+  try {
+    const d = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: "WalkMate" }, { namePrefix: "WalkingPad" }, { services: [FTMS.service] }],
+      optionalServices: [FTMS.service],
+    });
+    useDevice(d);
+  } catch (e) { if (e.name !== "NotFoundError") showError("Verbindung fehlgeschlagen: " + e.message); }
+}
+
+function useDevice(d) {
+  if (device && device !== d) { device.removeEventListener("gattserverdisconnected", onDisconnected); try { device.gatt.disconnect(); } catch {} }
+  device = d; S.name = d.name || "Walkingpad";
+  localStorage.setItem("wp.deviceId", d.id);
+  d.addEventListener("gattserverdisconnected", onDisconnected);
+  connect();
+}
+
+async function connect() {
+  if (!device) return;
+  clearTimeout(reconnectTimer);
+  S.conn = "connecting"; render();
+  try {
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(FTMS.service);
+    const [data, cp, status] = await Promise.all([svc.getCharacteristic(FTMS.data), svc.getCharacteristic(FTMS.cp), svc.getCharacteristic(FTMS.status)]);
+    try {
+      const r = await (await svc.getCharacteristic(FTMS.range)).readValue();
+      const lo = r.getUint16(0, true) / 100, hi = r.getUint16(2, true) / 100, inc = r.getUint16(4, true) / 100;
+      if (lo < hi) S.range = [lo, hi]; if (inc > 0) S.inc = inc;
+    } catch {}
+    data.addEventListener("characteristicvaluechanged", e => onData(parseTreadmillData(e.target.value)));
+    status.addEventListener("characteristicvaluechanged", e => onStatus(bytes(e.target.value)));
+    cp.addEventListener("characteristicvaluechanged", e => onControlPoint(bytes(e.target.value)));
+    await cp.startNotifications();
+    await data.startNotifications();
+    await status.startNotifications();
+    cpChar = cp; queue = []; inFlight = null; retries = 0;
+    S.conn = "connected"; hideError();
+    send(CMD.control);
+  } catch (e) {
+    console.warn("connect", e);
+    S.conn = "connecting";
+    reconnectTimer = setTimeout(connect, 3000);   // weiter versuchen, bis das Pad erreichbar ist
+  }
+  render();
+}
+
+function onDisconnected() {
+  cpChar = null; queue = []; inFlight = null; clearTimeout(inFlightTimer);
+  finishSession(); S.speed = 0; S.conn = "connecting"; render();
+  reconnectTimer = setTimeout(connect, 2000);
+}
+
+const bytes = dv => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+
+async function autoConnect() {
+  if (!navigator.bluetooth) {
+    showError("Dieser Browser kann kein Bluetooth. Bitte die Seite im Browser „Bluefy“ (App Store) öffnen.");
+    return;
+  }
+  if (navigator.bluetooth.getDevices) {
+    try {
+      const saved = localStorage.getItem("wp.deviceId");
+      const list = await navigator.bluetooth.getDevices();
+      const d = list.find(x => x.id === saved) || list.find(x => /^walk/i.test(x.name || ""));
+      if (d) return useDevice(d);
+    } catch {}
+  }
+  render();
+}
+
+/* ===== Wake Lock: Display bleibt beim Laufen an ===== */
+let wakeLock = null;
+async function updateWakeLock() {
+  const want = S.belt !== "idle";
+  try {
+    if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => wakeLock = null); }
+    if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") updateWakeLock(); });
+
+/* ===== Darstellung ===== */
+function showError(t) { const e = $("nobt"); e.textContent = t; e.style.display = "block"; }
+function hideError() { $("nobt").style.display = "none"; }
+
+let lastBelt = null;
+function render() {
+  const b = $("badge"), badge = {
+    none: ["Nicht verbunden", "var(--muted)", false],
+    connecting: [`Verbinde mit ${S.name || "Walkingpad"} …`, "var(--blue)", true],
+    connected: [`Verbunden mit ${S.name}`, "var(--green)", false],
+  }[S.conn];
+  $("badgeText").textContent = badge[0]; b.style.setProperty("--c", badge[1]); b.classList.toggle("busy", badge[2]);
+
+  $("beltLabel").textContent = { running: "Läuft", paused: "Pausiert", idle: S.elapsed > 0 ? "Letzte Einheit" : "Bereit" }[S.belt];
+  $("elapsed").textContent = fmtTime(S.elapsed);
+  $("dist").textContent = km(S.distance);
+  $("steps").textContent = nf0.format(stepsFor(S.distance));
+  $("speed").textContent = nf1.format(S.speed);
+  $("kcal").textContent = nf0.format(S.kcal);
+
+  const moving = S.belt === "running";
+  $("speedLabel").textContent = moving ? "Geschwindigkeit ändern" : "Startgeschwindigkeit";
+  $("speedValue").textContent = nf1.format(moving ? (S.pendingSpeed ?? S.speed) : store.speed);
+
+  const c = $("controls"), connected = S.conn === "connected";
+  if (S.conn === "none") {
+    c.innerHTML = `<button class="big connect" id="bConnect">Walkingpad verbinden</button>`;
+    $("bConnect").onclick = chooseDevice;
+    $("hint").textContent = navigator.bluetooth ? "Einmal verbinden – danach verbindet sich die Seite automatisch neu, solange sie offen ist." : "";
+  } else {
+    $("hint").textContent = "";
+    if (S.belt !== lastBelt || c.dataset.conn !== String(connected)) {
+      c.innerHTML = S.belt === "idle"
+        ? `<button class="big start" id="bStart">▶ Start</button>`
+        : `<button class="big ${S.belt === "running" ? "pause" : "start"}" id="bPause">${S.belt === "running" ? "❚❚ Pause" : "▶ Weiter"}</button>
+           <button class="big stop" id="bStop">■ Stopp</button>`;
+      if ($("bStart")) $("bStart").onclick = start;
+      if ($("bPause")) $("bPause").onclick = () => S.belt === "running" ? pause() : send(CMD.start);
+      if ($("bStop")) $("bStop").onclick = stop;
+      c.querySelectorAll("button").forEach(x => x.disabled = !connected);
+      c.dataset.conn = String(connected);
+      lastBelt = S.belt;
+    }
+  }
+
+  $("setSpeed").textContent = nf1.format(store.speed) + " km/h";
+  $("setStride").textContent = store.stride + " cm";
+  $("devName").textContent = S.name || "–";
+  $("devRange").textContent = `${nf1.format(S.range[0])} – ${nf1.format(S.range[1])} km/h`;
+  updateWakeLock();
+}
+
+function renderHistory() {
+  const list = store.sessions.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const el = $("historyContent");
+  if (!list.length) { el.innerHTML = `<div class="card empty">Noch keine Einheiten.<br>Nach jedem Training erscheinen hier Zeit, Strecke und Schritte.</div>`; return; }
+  const sum = k => list.reduce((s, x) => s + (x[k] || 0), 0);
+  let html = `<div class="card summary">
+    <div><div class="l">Einheiten</div><div class="v">${list.length}</div></div>
+    <div><div class="l">Strecke</div><div class="v">${km(sum("distance"))} km</div></div>
+    <div><div class="l">Schritte</div><div class="v">${nf0.format(sum("steps"))}</div></div>
+    <div><div class="l">Zeit</div><div class="v">${fmtTime(sum("duration"))}</div></div></div>`;
+  const days = new Map();
+  for (const s of list) { const k = new Date(s.date).toDateString(); if (!days.has(k)) days.set(k, []); days.get(k).push(s); }
+  for (const [, items] of days) {
+    const d = new Date(items[0].date);
+    html += `<div class="dayhead"><span>${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+      <span>${km(items.reduce((s, x) => s + x.distance, 0))} km</span></div><div class="card" style="padding:4px 16px">`;
+    for (const s of items) {
+      const avg = s.duration ? s.distance / s.duration * 3.6 : 0;
+      html += `<div class="row"><div class="main">
+        <div class="top"><span>${new Date(s.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span><span>${km(s.distance)} km</span></div>
+        <div class="sub"><span>⏱ ${fmtTime(s.duration)}</span><span>👣 ${nf0.format(s.steps)}</span><span>⚡ ${nf1.format(avg)} km/h</span>${s.kcal ? `<span>🔥 ${s.kcal} kcal</span>` : ""}</div>
+        </div><button class="del" data-date="${s.date}" aria-label="Löschen">✕</button></div>`;
+    }
+    html += `</div>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll(".del").forEach(b => b.onclick = () => {
+    if (!confirm("Diese Einheit löschen?")) return;
+    store.sessions = store.sessions.filter(x => x.date !== b.dataset.date); renderHistory();
+  });
+}
+
+/* ===== Export / Import ===== */
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("exportCsv").onclick = () => {
+  const rows = [["Datum", "Uhrzeit", "Dauer (s)", "Strecke (m)", "Schritte", "kcal"]];
+  for (const s of store.sessions) { const d = new Date(s.date);
+    rows.push([d.toLocaleDateString("de-DE"), d.toLocaleTimeString("de-DE"), s.duration, s.distance, s.steps, s.kcal]); }
+  download("walkpad-historie.csv", rows.map(r => r.join(";")).join("\n"), "text/csv");
+};
+$("exportJson").onclick = () => download("walkpad-sicherung.json", JSON.stringify(store.sessions, null, 1), "application/json");
+$("importJson").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  try {
+    const data = JSON.parse(await e.target.files[0].text());
+    if (!Array.isArray(data)) throw 0;
+    const known = new Set(store.sessions.map(x => x.date));
+    store.sessions = store.sessions.concat(data.filter(x => x && x.date && !known.has(x.date)));
+    renderHistory(); alert("Sicherung geladen.");
+  } catch { alert("Datei konnte nicht gelesen werden."); }
+  e.target.value = "";
+};
+
+/* ===== Bedienelemente ===== */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-" + b.dataset.view));
+  if (b.dataset.view === "history") renderHistory();
+  window.scrollTo(0, 0);
+});
+function nudge(d) {
+  if (S.belt === "running") setSpeed((S.pendingSpeed ?? S.speed) + d * S.inc);
+  else store.speed = clamp(store.speed + d * S.inc);
+  render();
+}
+$("minus").onclick = () => nudge(-1);
+$("plus").onclick = () => nudge(1);
+document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => {
+  const d = +b.dataset.d;
+  if (b.dataset.step === "speed") store.speed = clamp(store.speed + d * S.inc);
+  else store.stride = Math.min(120, Math.max(30, store.stride + d));
+  render();
+});
+$("reconnect").onclick = chooseDevice;
+
+render(); renderHistory(); autoConnect();
+</script>
+</body>
+</html>
