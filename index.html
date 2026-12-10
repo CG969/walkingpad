@@ -161,7 +161,7 @@
 /* ===== FTMS-Protokoll (am WalkMate-568 getestet) ===== */
 // Volle 128-Bit-Schreibweise: Bluefy kann keine Kurz-UUIDs (0x1826) verarbeiten
 const uuid16 = n => `0000${n.toString(16).padStart(4, "0")}-0000-1000-8000-00805f9b34fb`;
-const FTMS = { service: uuid16(0x1826), data: uuid16(0x2acd), cp: uuid16(0x2ad9), status: uuid16(0x2ada), range: uuid16(0x2ad4) };
+const FTMS = { service: uuid16(0x1826), data: uuid16(0x2acd), cp: uuid16(0x2ad9), status: uuid16(0x2ada), training: uuid16(0x2ad3), range: uuid16(0x2ad4) };
 const errText = e => (e && (e.message || e.name)) ? [e.name, e.message].filter(Boolean).join(" – ") : String(e);
 const CMD = {
   control: [0x00], start: [0x07], stop: [0x08, 0x01], pause: [0x08, 0x02],
@@ -200,7 +200,7 @@ const S = {
   conn: "none", belt: "idle", name: null,
   speed: 0, range: [1.0, 6.0], inc: 0.1,
   sessionActive: false, start: null, elapsed: 0, distance: 0, kcal: 0,
-  awaitingIdle: false, pendingSpeed: null, pendingAt: 0, pendingTries: 0,
+  awaitingIdle: false, countdown: false, pendingSpeed: null, pendingAt: 0, pendingTries: 0,
 };
 let lastError = "";
 let device = null, cpChar = null, queue = [], inFlight = null, inFlightTimer = null, retries = 0, reconnectTimer = null;
@@ -268,17 +268,29 @@ function onStatus(b) {
   render();
 }
 
+/* Trainingsstatus: 0x0E = Countdown, 0x0D = Band läuft.
+   Das Pad setzt nach dem Countdown auf 1,0 km/h zurück → Zielgeschwindigkeit dann erneut senden. */
+function onTraining(b) {
+  if (b.length < 2) return;
+  if (b[1] === 0x0e) S.countdown = true;
+  else if (b[1] === 0x0d && S.countdown) {
+    S.countdown = false;
+    if (S.pendingSpeed !== null) { S.pendingAt = Date.now(); send(CMD.speed(S.pendingSpeed)); }
+  }
+}
+
 function onData(d) {
   if (d.speed !== undefined) S.speed = d.speed;
   if (S.speed === 0) S.awaitingIdle = false;
   const e = d.elapsed || 0, m = d.distance || 0;
+  if (e > 0) S.countdown = false;   // Rückfall, falls kein Trainingsstatus kommt
   if (S.sessionActive) {
     if (e === 0 && m === 0 && (S.elapsed > 0 || S.distance > 0)) { finishSession(); render(); return; }
     S.elapsed = e; S.distance = m; if (d.kcal !== undefined) S.kcal = d.kcal;
   } else if (S.speed > 0 && !S.awaitingIdle) {
     beginSession(); S.belt = "running"; S.elapsed = e; S.distance = m; S.kcal = d.kcal || 0;
   }
-  if (S.pendingSpeed !== null && S.belt === "running" && S.speed > 0) {
+  if (S.pendingSpeed !== null && S.belt === "running" && !S.countdown && S.speed > 0) {
     if (Math.abs(S.speed - S.pendingSpeed) < 0.05) S.pendingSpeed = null;
     else if (Date.now() - S.pendingAt > 2500 && S.pendingTries < 5) {
       S.pendingTries++; S.pendingAt = Date.now(); send(CMD.speed(S.pendingSpeed));
@@ -291,7 +303,7 @@ function onData(d) {
 function setSpeed(v) { const s = clamp(v); Object.assign(S, { pendingSpeed: s, pendingAt: Date.now(), pendingTries: 0 }); send(CMD.speed(s)); }
 function start() {
   if (S.belt === "paused") return send(CMD.start);
-  beginSession(); send(CMD.start); setSpeed(store.speed); render();
+  beginSession(); S.countdown = true; send(CMD.start); setSpeed(store.speed); render();
 }
 function pause() { S.pendingSpeed = null; send(CMD.pause); }
 function stop() { send(CMD.stop); }
@@ -334,6 +346,11 @@ async function connect() {
     data.addEventListener("characteristicvaluechanged", e => onData(parseTreadmillData(e.target.value)));
     status.addEventListener("characteristicvaluechanged", e => onStatus(bytes(e.target.value)));
     cp.addEventListener("characteristicvaluechanged", e => onControlPoint(bytes(e.target.value)));
+    try {
+      const tr = await svc.getCharacteristic(FTMS.training);
+      tr.addEventListener("characteristicvaluechanged", e => onTraining(bytes(e.target.value)));
+      await tr.startNotifications();
+    } catch {}
     await cp.startNotifications();
     await data.startNotifications();
     await status.startNotifications();
