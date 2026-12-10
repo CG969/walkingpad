@@ -159,7 +159,10 @@
 <script>
 "use strict";
 /* ===== FTMS-Protokoll (am WalkMate-568 getestet) ===== */
-const FTMS = { service: 0x1826, data: 0x2acd, cp: 0x2ad9, status: 0x2ada, range: 0x2ad4 };
+// Volle 128-Bit-Schreibweise: Bluefy kann keine Kurz-UUIDs (0x1826) verarbeiten
+const uuid16 = n => `0000${n.toString(16).padStart(4, "0")}-0000-1000-8000-00805f9b34fb`;
+const FTMS = { service: uuid16(0x1826), data: uuid16(0x2acd), cp: uuid16(0x2ad9), status: uuid16(0x2ada), range: uuid16(0x2ad4) };
+const errText = e => (e && (e.message || e.name)) ? [e.name, e.message].filter(Boolean).join(" – ") : String(e);
 const CMD = {
   control: [0x00], start: [0x07], stop: [0x08, 0x01], pause: [0x08, 0x02],
   speed: kmh => { const v = Math.round(kmh * 100); return [0x02, v & 0xff, v >> 8]; },
@@ -297,13 +300,13 @@ function stop() { send(CMD.stop); }
 async function chooseDevice() {
   try {
     const d = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: "WalkMate" }, { namePrefix: "WalkingPad" }, { services: [FTMS.service] }],
+      filters: [{ namePrefix: "WalkMate" }, { namePrefix: "WalkingPad" }],
       optionalServices: [FTMS.service],
     });
     useDevice(d);
   } catch (e) {
-    if (e.name === "NotFoundError" && /cancel/i.test(e.message)) return;
-    showError("Auswahl fehlgeschlagen: " + e.name + " – " + e.message);
+    if (e && e.name === "NotFoundError" && /cancel/i.test(e.message || "")) return;
+    showError("Auswahl fehlgeschlagen: " + errText(e));
   }
 }
 
@@ -339,7 +342,7 @@ async function connect() {
     send(CMD.control);
   } catch (e) {
     console.warn("connect", e);
-    lastError = (e && (e.name + " – " + e.message)) || String(e);
+    lastError = errText(e);
     S.conn = "connecting";
     reconnectTimer = setTimeout(connect, 3000);   // weiter versuchen, bis das Pad erreichbar ist
   }
