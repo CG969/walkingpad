@@ -199,6 +199,7 @@ const S = {
   sessionActive: false, start: null, elapsed: 0, distance: 0, kcal: 0,
   awaitingIdle: false, pendingSpeed: null, pendingAt: 0, pendingTries: 0,
 };
+let lastError = "";
 let device = null, cpChar = null, queue = [], inFlight = null, inFlightTimer = null, retries = 0, reconnectTimer = null;
 
 /* ===== Formatierung ===== */
@@ -300,7 +301,10 @@ async function chooseDevice() {
       optionalServices: [FTMS.service],
     });
     useDevice(d);
-  } catch (e) { if (e.name !== "NotFoundError") showError("Verbindung fehlgeschlagen: " + e.message); }
+  } catch (e) {
+    if (e.name === "NotFoundError" && /cancel/i.test(e.message)) return;
+    showError("Auswahl fehlgeschlagen: " + e.name + " – " + e.message);
+  }
 }
 
 function useDevice(d) {
@@ -331,10 +335,11 @@ async function connect() {
     await data.startNotifications();
     await status.startNotifications();
     cpChar = cp; queue = []; inFlight = null; retries = 0;
-    S.conn = "connected"; hideError();
+    S.conn = "connected"; lastError = ""; hideError();
     send(CMD.control);
   } catch (e) {
     console.warn("connect", e);
+    lastError = (e && (e.name + " – " + e.message)) || String(e);
     S.conn = "connecting";
     reconnectTimer = setTimeout(connect, 3000);   // weiter versuchen, bis das Pad erreichbar ist
   }
@@ -406,7 +411,7 @@ function render() {
     $("bConnect").onclick = chooseDevice;
     $("hint").textContent = navigator.bluetooth ? "Einmal verbinden – danach verbindet sich die Seite automatisch neu, solange sie offen ist." : "";
   } else {
-    $("hint").textContent = "";
+    $("hint").textContent = S.conn === "connecting" && lastError ? "Letzter Fehler: " + lastError : "";
     if (S.belt !== lastBelt || c.dataset.conn !== String(connected)) {
       c.innerHTML = S.belt === "idle"
         ? `<button class="big start" id="bStart">▶ Start</button>`
