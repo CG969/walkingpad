@@ -13,7 +13,7 @@
     --purple: #7048e8; --teal: #0c8599;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0e0f11; --card: #1b1d21; --text: #f1f3f5; --muted: #9aa0a8; --line: #2b2e33; }
+    :root { --bg: #0e0f11; --card: #1b1d21; --text: #f1f3f5; --muted: #9aa0a8; --line: #2b2e33; --purple: #9775fa; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
@@ -81,6 +81,24 @@
   nav button { flex: 1; border: 0; background: none; color: var(--muted); padding: 9px 0 7px; font-size: 11px; font-weight: 600; }
   nav button svg { display: block; margin: 0 auto 2px; width: 24px; height: 24px; }
   nav button.active { color: var(--accent); }
+  .music { margin-top: 12px; }
+  .music .l { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+  .mbtns { display: flex; gap: 10px; }
+  .mbtn { flex: 1; height: 52px; border: 0; border-radius: 14px; font-size: 17px; font-weight: 650;
+    color: var(--purple); background: color-mix(in srgb, var(--purple) 14%, transparent); }
+  .mbtn:active { transform: scale(.97); }
+  .reconnectBig { margin-top: 12px; width: 100%; }
+  .daysum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 12px 0 10px; border-bottom: 1px solid var(--line); }
+  .daysum .l { font-size: 11px; color: var(--muted); }
+  .daysum .v { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .switch { position: relative; width: 51px; height: 31px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 31px; background: var(--line); transition: .2s; }
+  .switch span::before { content: ""; position: absolute; width: 27px; height: 27px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .switch input:checked + span { background: var(--green); }
+  .switch input:checked + span::before { transform: translateX(20px); }
+  .setting .txt { padding-right: 10px; }
+  .setting .txt small { display: block; color: var(--muted); font-size: 12px; }
   .err { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin-bottom: 12px; display: none; }
 </style>
 </head>
@@ -88,7 +106,7 @@
 <main>
   <!-- TRAINING -->
   <section id="v-training" class="view active">
-    <h1>WalkPad</h1>
+    <div style="height:8px"></div>
     <div id="nobt" class="err"></div>
     <div id="badge" class="badge" style="--c: var(--blue)"><span class="dot"></span><span id="badgeText">Nicht verbunden</span></div>
 
@@ -111,7 +129,16 @@
     </div>
 
     <div class="buttons" id="controls"></div>
+    <button class="big connect reconnectBig" id="bReconnect" style="display:none">Neu verbinden</button>
     <p class="hint" id="hint"></p>
+
+    <div class="card music" id="musicCard">
+      <div class="l">MUSIK</div>
+      <div class="mbtns">
+        <button class="mbtn" id="mPlay">⏯ Play / Pause</button>
+        <button class="mbtn" id="mNext">⏭ Nächster</button>
+      </div>
+    </div>
   </section>
 
   <!-- HISTORIE -->
@@ -129,6 +156,14 @@
       <div class="setting"><span>Schrittlänge</span>
         <div class="stepper"><button data-step="stride" data-d="-1">−</button><span id="setStride"></span><button data-step="stride" data-d="1">+</button></div></div>
     </div>
+    <div class="card">
+      <div class="setting"><div class="txt">Display anlassen<small>solange das Walkingpad verbunden ist – verhindert Verbindungsabbrüche durch Sperren</small></div>
+        <label class="switch"><input type="checkbox" id="optAwake"><span></span></label></div>
+      <div class="setting"><div class="txt">Musiksteuerung anzeigen<small>braucht zwei Kurzbefehle, siehe unten</small></div>
+        <label class="switch"><input type="checkbox" id="optMusic"><span></span></label></div>
+    </div>
+    <p class="hint">Die Musiktasten starten iOS-Kurzbefehle namens <b>„WalkPad Play“</b> (Aktion „Wiedergabe/Pause“) und <b>„WalkPad Weiter“</b> (Aktion „Zum nächsten Titel springen“). Lege sie einmal in der App „Kurzbefehle“ an. Sie steuern, was gerade läuft – Spotify, Apple Music, Podcasts.</p>
+
     <p class="hint">Das Walkingpad meldet keine Schritte. Sie werden aus Strecke und Schrittlänge berechnet. Tipp: 20 Schritte gehen, die Strecke messen und durch 20 teilen.</p>
 
     <div class="card">
@@ -191,6 +226,10 @@ const store = {
   set speed(v) { localStorage.setItem("wp.speed", v); },
   get stride() { return +(localStorage.getItem("wp.stride") || 65); },
   set stride(v) { localStorage.setItem("wp.stride", v); },
+  get keepAwake() { return localStorage.getItem("wp.awake") !== "0"; },
+  set keepAwake(v) { localStorage.setItem("wp.awake", v ? "1" : "0"); },
+  get music() { return localStorage.getItem("wp.music") !== "0"; },
+  set music(v) { localStorage.setItem("wp.music", v ? "1" : "0"); },
   get sessions() { try { return JSON.parse(localStorage.getItem("wp.sessions") || "[]"); } catch { return []; } },
   set sessions(v) { localStorage.setItem("wp.sessions", JSON.stringify(v)); },
 };
@@ -204,6 +243,8 @@ const S = {
 };
 let lastError = "";
 let device = null, cpChar = null, queue = [], inFlight = null, inFlightTimer = null, retries = 0, reconnectTimer = null;
+let failCount = 0, staleTimer = null, connecting = false;
+const STALE_MS = 15 * 60 * 1000;   // so lange darf eine Einheit ohne Verbindung offen bleiben
 
 /* ===== Formatierung ===== */
 const nf1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -247,11 +288,26 @@ function onControlPoint(b) {
 function beginSession() {
   if (S.sessionActive) return;
   Object.assign(S, { sessionActive: true, awaitingIdle: false, start: new Date().toISOString(), elapsed: 0, distance: 0, kcal: 0 });
+  saveActive();
+}
+/* Laufende Einheit zwischenspeichern, damit sie Verbindungsabbrüche und Neuladen übersteht */
+function saveActive() {
+  if (S.sessionActive) localStorage.setItem("wp.active", JSON.stringify({ start: S.start, elapsed: S.elapsed, distance: S.distance, kcal: S.kcal, at: Date.now() }));
+  else localStorage.removeItem("wp.active");
+}
+function restoreActive() {
+  let a; try { a = JSON.parse(localStorage.getItem("wp.active") || "null"); } catch {}
+  if (!a || !a.start) return;
+  Object.assign(S, { sessionActive: true, start: a.start, elapsed: a.elapsed || 0, distance: a.distance || 0, kcal: a.kcal || 0 });
+  const left = STALE_MS - (Date.now() - (a.at || 0));
+  if (left <= 0) finishSession();
+  else staleTimer = setTimeout(() => { finishSession(); render(); }, left);
 }
 function finishSession() {
   S.belt = "idle"; S.pendingSpeed = null;
   if (!S.sessionActive) return;
   S.sessionActive = false; S.awaitingIdle = true;
+  clearTimeout(staleTimer); saveActive();
   if (S.elapsed > 0 || S.distance > 0) {
     const list = store.sessions;
     list.push({ date: S.start, duration: S.elapsed, distance: S.distance, steps: stepsFor(S.distance), kcal: S.kcal });
@@ -284,9 +340,12 @@ function onData(d) {
   if (S.speed === 0) S.awaitingIdle = false;
   const e = d.elapsed || 0, m = d.distance || 0;
   if (e > 0) S.countdown = false;   // Rückfall, falls kein Trainingsstatus kommt
+  // Zähler deutlich kleiner als bisher → das Pad hat zwischendurch (ohne Verbindung) neu begonnen
+  if (S.sessionActive && (e > 0 || m > 0) && e + 5 < S.elapsed) { finishSession(); S.awaitingIdle = false; }
   if (S.sessionActive) {
     if (e === 0 && m === 0 && (S.elapsed > 0 || S.distance > 0)) { finishSession(); render(); return; }
     S.elapsed = e; S.distance = m; if (d.kcal !== undefined) S.kcal = d.kcal;
+    saveActive();
   } else if (S.speed > 0 && !S.awaitingIdle) {
     beginSession(); S.belt = "running"; S.elapsed = e; S.distance = m; S.kcal = d.kcal || 0;
   }
@@ -330,12 +389,19 @@ function useDevice(d) {
   connect();
 }
 
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung")), ms))]);
+const hData = e => onData(parseTreadmillData(e.target.value));
+const hStatus = e => onStatus(bytes(e.target.value));
+const hCp = e => onControlPoint(bytes(e.target.value));
+const hTraining = e => onTraining(bytes(e.target.value));
+
 async function connect() {
-  if (!device) return;
+  if (!device || connecting) return;
+  connecting = true;
   clearTimeout(reconnectTimer);
   S.conn = "connecting"; render();
   try {
-    const server = await device.gatt.connect();
+    const server = await withTimeout(device.gatt.connect(), 12000);
     const svc = await server.getPrimaryService(FTMS.service);
     const [data, cp, status] = await Promise.all([svc.getCharacteristic(FTMS.data), svc.getCharacteristic(FTMS.cp), svc.getCharacteristic(FTMS.status)]);
     try {
@@ -343,34 +409,46 @@ async function connect() {
       const lo = r.getUint16(0, true) / 100, hi = r.getUint16(2, true) / 100, inc = r.getUint16(4, true) / 100;
       if (lo < hi) S.range = [lo, hi]; if (inc > 0) S.inc = inc;
     } catch {}
-    data.addEventListener("characteristicvaluechanged", e => onData(parseTreadmillData(e.target.value)));
-    status.addEventListener("characteristicvaluechanged", e => onStatus(bytes(e.target.value)));
-    cp.addEventListener("characteristicvaluechanged", e => onControlPoint(bytes(e.target.value)));
+    data.addEventListener("characteristicvaluechanged", hData);
+    status.addEventListener("characteristicvaluechanged", hStatus);
+    cp.addEventListener("characteristicvaluechanged", hCp);
     try {
       const tr = await svc.getCharacteristic(FTMS.training);
-      tr.addEventListener("characteristicvaluechanged", e => onTraining(bytes(e.target.value)));
+      tr.addEventListener("characteristicvaluechanged", hTraining);
       await tr.startNotifications();
     } catch {}
     await cp.startNotifications();
     await data.startNotifications();
     await status.startNotifications();
     cpChar = cp; queue = []; inFlight = null; retries = 0;
-    S.conn = "connected"; lastError = ""; hideError();
+    S.conn = "connected"; lastError = ""; failCount = 0; hideError();
+    clearTimeout(staleTimer);
     send(CMD.control);
   } catch (e) {
     console.warn("connect", e);
-    lastError = errText(e);
+    lastError = errText(e); failCount++;
+    try { device.gatt.disconnect(); } catch {}
     S.conn = "connecting";
     reconnectTimer = setTimeout(connect, 3000);   // weiter versuchen, bis das Pad erreichbar ist
   }
+  connecting = false;
   render();
 }
 
 function onDisconnected() {
   cpChar = null; queue = []; inFlight = null; clearTimeout(inFlightTimer);
-  finishSession(); S.speed = 0; S.conn = "connecting"; render();
-  reconnectTimer = setTimeout(connect, 2000);
+  S.speed = 0; S.conn = "connecting";
+  // Einheit NICHT beenden: nach dem Wiederverbinden läuft sie weiter.
+  // Kommt keine Verbindung zustande, wird sie nach 15 Minuten gespeichert.
+  if (S.sessionActive) { clearTimeout(staleTimer); staleTimer = setTimeout(() => { finishSession(); render(); }, STALE_MS); }
+  render();
+  reconnectTimer = setTimeout(connect, 1500);
 }
+
+// Zurück in Bluefy (z. B. nach Musik-Kurzbefehl oder Entsperren) → sofort neu verbinden
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && device && S.conn !== "connected") connect();
+});
 
 const bytes = dv => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
 
@@ -393,7 +471,7 @@ async function autoConnect() {
 /* ===== Wake Lock: Display bleibt beim Laufen an ===== */
 let wakeLock = null;
 async function updateWakeLock() {
-  const want = S.belt !== "idle";
+  const want = S.belt !== "idle" || (store.keepAwake && S.conn !== "none");
   try {
     if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => wakeLock = null); }
     if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
@@ -446,6 +524,12 @@ function render() {
     }
   }
 
+  // Klappt das automatische Wiederverbinden nicht, direkt hier einen Knopf anbieten
+  $("bReconnect").style.display = S.conn === "connecting" && failCount >= 2 ? "block" : "none";
+  $("musicCard").style.display = store.music ? "block" : "none";
+  $("optAwake").checked = store.keepAwake;
+  $("optMusic").checked = store.music;
+
   $("setSpeed").textContent = nf1.format(store.speed) + " km/h";
   $("setStride").textContent = store.stride + " cm";
   $("devName").textContent = S.name || "–";
@@ -465,10 +549,20 @@ function renderHistory() {
     <div><div class="l">Zeit</div><div class="v">${fmtTime(sum("duration"))}</div></div></div>`;
   const days = new Map();
   for (const s of list) { const k = new Date(s.date).toDateString(); if (!days.has(k)) days.set(k, []); days.get(k).push(s); }
-  for (const [, items] of days) {
+  const today = new Date().toDateString(), yesterday = new Date(Date.now() - 864e5).toDateString();
+  for (const [key, items] of days) {
     const d = new Date(items[0].date);
-    html += `<div class="dayhead"><span>${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
-      <span>${km(items.reduce((s, x) => s + x.distance, 0))} km</span></div><div class="card" style="padding:4px 16px">`;
+    const label = key === today ? "Heute" : key === yesterday ? "Gestern"
+      : d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const t = k => items.reduce((s, x) => s + (x[k] || 0), 0);
+    html += `<div class="dayhead"><span>${label}</span><span>${items.length} ${items.length === 1 ? "Einheit" : "Einheiten"}</span></div>
+      <div class="card" style="padding:4px 16px">
+      <div class="daysum">
+        <div><div class="l">Zeit</div><div class="v">${fmtTime(t("duration"))}</div></div>
+        <div><div class="l">Strecke</div><div class="v">${km(t("distance"))} km</div></div>
+        <div><div class="l">Schritte</div><div class="v">${nf0.format(t("steps"))}</div></div>
+        <div><div class="l">Energie</div><div class="v">${nf0.format(t("kcal"))} kcal</div></div>
+      </div>`;
     for (const s of items) {
       const avg = s.duration ? s.distance / s.duration * 3.6 : 0;
       html += `<div class="row"><div class="main">
@@ -530,8 +624,14 @@ document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => {
   render();
 });
 $("reconnect").onclick = chooseDevice;
+$("bReconnect").onclick = chooseDevice;
+const runShortcut = name => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(name); };
+$("mPlay").onclick = () => runShortcut("WalkPad Play");
+$("mNext").onclick = () => runShortcut("WalkPad Weiter");
+$("optAwake").onchange = e => { store.keepAwake = e.target.checked; render(); };
+$("optMusic").onchange = e => { store.music = e.target.checked; render(); };
 
-render(); renderHistory(); autoConnect();
+restoreActive(); render(); renderHistory(); autoConnect();
 </script>
 </body>
 </html>
